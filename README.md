@@ -1,6 +1,34 @@
-# Backejemplo
+# Spring Boot Service Template
 
-Spring Boot 4.2.0 / Java 27 Maven scaffold for a product catalog.
+Spring Boot 4.2 / Java 27 backend template organized by business capability
+(screaming architecture), with hexagonal layers and one vertical slice per
+operation. It ships a complete `products` capability as the working example
+and an OIDC backend-for-frontend (BFF) for a single-page application.
+
+## Using this template
+
+1. Create a repository from it: *Use this template* on GitHub, or
+   `gh repo create my-service --template <owner>/<template-repo> --private --clone`.
+2. Rename the project, then delete the script and commit:
+   `./rename.sh com.acme orders-service`. It changes the Maven coordinates,
+   the Java package, the application name, and the local Keycloak realm and
+   client. Update this README's title and introduction by hand.
+3. Copy `.env.example` to `.env` and fill in the values.
+4. Start PostgreSQL with `docker compose up -d` (port `5434`, database `dev`,
+   credentials from `.env`).
+5. Create the Keycloak realm and client described in
+   [Configuration profiles](#configuration-profiles).
+6. Run `set -a; . ./.env; set +a` and then
+   `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
+
+`products` is the reference capability: it shows every layer, the REST
+contract, error mapping, persistence, migrations, and logging. Copy its shape
+for each new capability. To start without it, delete the `products` packages
+and tests, migrations `V1` to `V4`, and the product sections of this README;
+`shared` and `identity` do not depend on it.
+
+GitHub Actions runs `./mvnw verify` against PostgreSQL on every push to
+`main` and on pull requests (`.github/workflows/ci.yml`).
 
 ## Java formatting
 
@@ -255,7 +283,7 @@ test row afterward.
 | File | Profile | Purpose |
 | --- | --- | --- |
 | `application.yml` | always loaded | Shared settings: JPA, Flyway migrations at startup, API versioning, OIDC client, secure session cookie, ECS logging. Documentation off. |
-| `application-dev.yml` | `dev` | Your machine: PostgreSQL at `127.0.0.1:5434/dev`, local Keycloak defaults, application `DEBUG`, Swagger UI on, session cookie without `Secure` (Safari over `http://localhost`). |
+| `application-dev.yml` | `dev` | Your machine: PostgreSQL at `127.0.0.1:5434/dev` (`docker compose up -d`), local Keycloak defaults, application `DEBUG`, Swagger UI on, session cookie without `Secure` (Safari over `http://localhost`). |
 | `application-prod.yml` | `prod` | Deployed environment: database from the environment. |
 
 | Variable | `dev` | `prod` |
@@ -282,9 +310,3 @@ Flyway applies the migrations in `db/migration` at startup in every profile,
 including the tests that start the application context. Run `./mvnw test`
 against a dedicated PostgreSQL test database: point `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` at it.
-
-A database whose tables were created before Flyway was enabled has no
-`flyway_schema_history` table, so Flyway refuses to migrate it. Recreate the
-database, or start the application once with
-`--spring.flyway.baseline-on-migrate=true --spring.flyway.baseline-version=4`
-to record V1 through V4 as already applied.
