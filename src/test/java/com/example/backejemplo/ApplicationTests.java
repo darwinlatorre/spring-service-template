@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class BackejemploApplicationTests {
+class ApplicationTests {
 
     @Autowired
     ApplicationContext context;
