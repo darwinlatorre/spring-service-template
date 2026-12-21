@@ -1,6 +1,6 @@
 spring:
   application:
-    name: backejemplo
+    name: service-template
   main:
     banner-mode: "off"
   jpa:

@@ -8,10 +8,10 @@ spring:
       client:
         provider:
           oidc:
-            issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/backejemplo}
+            issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/service-template}
         registration:
           oidc:
-            client-id: ${OIDC_CLIENT_ID:backejemplo}
+            client-id: ${OIDC_CLIENT_ID:service-template}
 
 server:
   servlet:
@@ -21,7 +21,7 @@ server:
 
 logging:
   level:
-    com.example.backejemplo: DEBUG
+    com.example.servicetemplate: DEBUG
 
 springdoc:
   api-docs:

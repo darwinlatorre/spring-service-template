@@ -9,9 +9,9 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.example</groupId>
-	<artifactId>backejemplo</artifactId>
+	<artifactId>service-template</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>backejemplo</name>
+	<name>service-template</name>
 	<description>Example product catalog</description>
 	<url/>
 	<licenses>

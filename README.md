@@ -290,13 +290,13 @@ test row afterward.
 | --- | --- | --- |
 | `DB_URL` | — | Required |
 | `DB_USERNAME`, `DB_PASSWORD` | Required | Required |
-| `OIDC_ISSUER_URI` | Default `http://localhost:8081/realms/backejemplo` | Required |
-| `OIDC_CLIENT_ID` | Default `backejemplo` | Required |
+| `OIDC_ISSUER_URI` | Default `http://localhost:8081/realms/service-template` | Required |
+| `OIDC_CLIENT_ID` | Default `service-template` | Required |
 | `OIDC_CLIENT_SECRET` | Required | Required |
 | `APP_ENVIRONMENT` | — | Optional log label, default `production` |
 
-For `dev`, configure a confidential Keycloak client named `backejemplo` in the
-realm `backejemplo` (port `8081`) with Standard Flow enabled, the redirect URI
+For `dev`, configure a confidential Keycloak client named `service-template` in the
+realm `service-template` (port `8081`) with Standard Flow enabled, the redirect URI
 `http://localhost:8080/login/oauth2/code/oidc`, and `http://localhost:8080` as
 a valid post-logout redirect URI.
 

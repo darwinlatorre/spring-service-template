@@ -17,7 +17,7 @@ import lombok.Getter;
 import jakarta.validation.Valid;
 import javax.crypto.Cipher;
 import java.util.UUID;
-import com.example.backejemplo.products.application.port.in.CreateProductUseCase;
+import com.example.servicetemplate.products.application.port.in.CreateProductUseCase;
 
 class ImportOrderProbe {
 }
@@ -31,7 +31,7 @@ import java.util.UUID;
 import javax.crypto.Cipher;
 import jakarta.validation.Valid;
 
-import com.example.backejemplo.products.application.port.in.CreateProductUseCase;
+import com.example.servicetemplate.products.application.port.in.CreateProductUseCase;
 import lombok.Getter;
 
 import org.springframework.http.HttpStatus;
