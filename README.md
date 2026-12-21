@@ -24,7 +24,7 @@ and an OIDC backend-for-frontend (BFF) for a single-page application.
 `products` is the reference capability: it shows every layer, the REST
 contract, error mapping, persistence, migrations, and logging. Copy its shape
 for each new capability. To start without it, delete the `products` packages
-and tests, migrations `V1` to `V4`, and the product sections of this README;
+and tests, migration `V1`, and the product sections of this README;
 `shared` and `identity` do not depend on it.
 
 GitHub Actions runs `./mvnw verify` against PostgreSQL on every push to
@@ -186,7 +186,7 @@ only in `OidcUserAdapter`; the rest of the application uses
 `User`.
 
 Sessions are stored in PostgreSQL with Spring Session JDBC (tables
-`spring_session` and `spring_session_attributes`, created by migration `V5`),
+`spring_session` and `spring_session_attributes`, created by migration `V2`),
 so they survive restarts and deployments and work across several instances.
 The session cookie is named `SESSION` and expires after 30 minutes without
 activity. Spring Session stores attributes with Java serialization: after a
@@ -262,17 +262,16 @@ active product matches the ID.
 `infrastructure/adapter/out/persistence` contains
 `ProductJpaEntity`, which maps to the `products` table and uses the UUID
 assigned by the domain. Hibernate assigns `createdAt` on insert with
-`@CreationTimestamp`; JPA updates do not write that column. Existing rows
-get the migration timestamp, not their original
-creation time. `ProductPersistenceMapper` converts between `Product` and
+`@CreationTimestamp`; JPA updates do not write that column.
+`ProductPersistenceMapper` converts between `Product` and
 `ProductJpaEntity`, preserving the ID and leaving `createdAt` to persistence.
 The adapter injects the mapper and `ProductJpaRepository`, the Spring Data
 repository for `ProductJpaEntity`. The entity implements `Persistable<UUID>`:
 `isNew()` checks whether its `Long` version is null, even when its UUID is
 already assigned.
 Hibernate manages the `version` column for optimistic locking. A stale update
-fails rather than overwriting a more recent change. Initial versions for
-existing rows are set by the migration; the version is not set by the mapper.
+fails rather than overwriting a more recent change. The mapper never sets the
+version.
 Both mapping methods return `null` for a `null` source.
 The persistence integration tests roll back their writes, except the
 optimistic-lock test that commits in separate transactions and deletes its
