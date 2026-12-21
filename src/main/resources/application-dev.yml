@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5434/dev
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  security:
+    oauth2:
+      client:
+        provider:
+          oidc:
+            issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/backejemplo}
+        registration:
+          oidc:
+            client-id: ${OIDC_CLIENT_ID:backejemplo}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+logging:
+  level:
+    com.example.backejemplo: DEBUG
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    csrf:
+      enabled: true
