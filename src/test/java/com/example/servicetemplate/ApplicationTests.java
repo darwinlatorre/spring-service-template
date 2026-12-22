@@ -8,7 +8,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.OptimisticLockException;
 
 import com.example.servicetemplate.products.application.command.create.CreateProductCommand;
 import com.example.servicetemplate.products.application.command.update.UpdateProductCommand;
@@ -30,15 +29,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -49,9 +52,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class ApplicationTests {
-
-    @Autowired
-    ApplicationContext context;
 
     @Autowired
     MockMvc mvc;
@@ -80,10 +80,8 @@ class ApplicationTests {
     @Autowired
     ProductRepositoryPort repository;
 
-    @Test
-    void registersProductPersistenceMapper() {
-        assertNotNull(context.getBean("productPersistenceMapper"));
-    }
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @Test
     void doesNotEchoAClientRequestId() throws Exception {
@@ -129,14 +127,14 @@ class ApplicationTests {
         assertEquals("Notebook", found.name());
         assertEquals(price, found.price());
         assertThrows(ProductNotFoundException.class, () -> getProduct.handle(UUID.randomUUID()));
-        var firstPage = listProducts.handle(new ListProductsQuery(0, 1));
-        var secondPage = listProducts.handle(new ListProductsQuery(1, 1));
-        var emptyPage = listProducts.handle(new ListProductsQuery(2, 1));
-        assertEquals(first, firstPage.items().getFirst().id());
+        var firstPage = listProducts.handle(query(0, 1, null, null, null, null));
+        var secondPage = listProducts.handle(query(1, 1, null, null, null, null));
+        var emptyPage = listProducts.handle(query(2, 1, null, null, null, null));
+        assertEquals(first, firstPage.getContent().getFirst().id());
         assertTrue(firstPage.hasNext());
-        assertEquals(second, secondPage.items().getFirst().id());
+        assertEquals(second, secondPage.getContent().getFirst().id());
         assertFalse(secondPage.hasNext());
-        assertTrue(emptyPage.items().isEmpty());
+        assertTrue(emptyPage.getContent().isEmpty());
         assertFalse(emptyPage.hasNext());
     }
 
@@ -157,22 +155,38 @@ class ApplicationTests {
 
         var min = new BigDecimal("10.00");
         var max = new BigDecimal("15.00");
-        assertEquals(List.of(upper), ids(new ListProductsQuery(0, 20, "FILTER-B", null, null, null)));
-        assertEquals(List.of(), ids(new ListProductsQuery(0, 20, "FILTER", null, null, null)));
+        assertEquals(List.of(upper), ids(query(0, 20, "FILTER-B", null, null, null)));
+        assertEquals(List.of(), ids(query(0, 20, "FILTER", null, null, null)));
         assertEquals(
                 List.of(lower, upper, below),
-                ids(new ListProductsQuery(0, 20, null, "noteBOOK", null, null))
+                ids(query(0, 20, null, "noteBOOK", null, null))
         );
-        assertEquals(List.of(lower), ids(new ListProductsQuery(0, 20, null, "100%", null, null)));
-        assertEquals(List.of(lower, upper, other), ids(new ListProductsQuery(0, 20, null, null, min, max)));
-        assertEquals(List.of(lower, upper, other), ids(new ListProductsQuery(0, 20, null, null, min, null)));
-        assertEquals(List.of(lower, below), ids(new ListProductsQuery(0, 20, null, null, null, min)));
-        assertEquals(List.of(upper), ids(new ListProductsQuery(1, 1, null, "Notebook", min, max)));
-        assertEquals(List.of(), ids(new ListProductsQuery(0, 20, "FILTER-B", "Planner", min, max)));
+        assertEquals(List.of(lower), ids(query(0, 20, null, "100%", null, null)));
+        assertEquals(List.of(lower, upper, other), ids(query(0, 20, null, null, min, max)));
+        assertEquals(List.of(lower, upper, other), ids(query(0, 20, null, null, min, null)));
+        assertEquals(List.of(lower, below), ids(query(0, 20, null, null, null, min)));
+        assertEquals(List.of(upper), ids(query(1, 1, null, "Notebook", min, max)));
+        assertEquals(List.of(), ids(query(0, 20, "FILTER-B", "Planner", min, max)));
+    }
+
+    private static ListProductsQuery query(
+            int page,
+            int size,
+            String sku,
+            String name,
+            BigDecimal minPrice,
+            BigDecimal maxPrice) {
+        return new ListProductsQuery(
+                PageRequest.of(page, size, Sort.by("sku")),
+                sku,
+                name,
+                minPrice,
+                maxPrice
+        );
     }
 
     private List<UUID> ids(ListProductsQuery query) {
-        return listProducts.handle(query).items().stream().map(ProductResult::id).toList();
+        return listProducts.handle(query).getContent().stream().map(ProductResult::id).toList();
     }
 
     @Test
@@ -211,7 +225,7 @@ class ApplicationTests {
             assertThrows(ProductNotFoundException.class, () -> deleteProduct.handle(id));
             assertThrows(ProductNotFoundException.class, () -> getProduct.handle(id));
             assertTrue(
-                    listProducts.handle(new ListProductsQuery(0, 20)).items().stream()
+                    listProducts.handle(query(0, 20, null, null, null, null)).getContent().stream()
                             .noneMatch(product -> product.id().equals(id))
             );
             assertThrows(
@@ -235,34 +249,51 @@ class ApplicationTests {
     }
 
     @Test
-    void rejectsAStaleWriteAfterSoftDelete() {
+    void rejectsAProductReadBeforeAnotherRequestChangedIt() {
         var id = createProduct
-                .handle(new CreateProductCommand("SKU-STALE-" + UUID.randomUUID(), "Original", BigDecimal.ZERO));
+                .handle(new CreateProductCommand("SKU-READ-" + UUID.randomUUID(), "Original", BigDecimal.ZERO));
         var factory = entities.getEntityManagerFactory();
         try {
-            try (var loser = factory.createEntityManager()) {
-                var transaction = loser.getTransaction();
-                transaction.begin();
-                try {
-                    var stale = loser.find(ProductJpaEntity.class, id);
-                    assertFalse(stale.isDeleted());
-                    deleteProduct.handle(id);
+            var beforeUpdate = repository.findById(id).orElseThrow();
+            updateProduct.handle(new UpdateProductCommand(id, "Winner", BigDecimal.ONE));
+            beforeUpdate.rename("Stale");
+            assertThrows(OptimisticLockingFailureException.class, () -> repository.update(beforeUpdate));
+            assertEquals("Winner", productJpaRepository.findById(id).orElseThrow().getName());
 
-                    stale.setName("Stale");
-                    assertThrows(OptimisticLockException.class, loser::flush);
-                } finally {
-                    if (transaction.isActive()) {
-                        transaction.rollback();
-                    }
-                }
-            }
-
+            var beforeDelete = repository.findById(id).orElseThrow();
+            deleteProduct.handle(id);
+            beforeDelete.rename("Restored");
+            assertThrows(OptimisticLockingFailureException.class, () -> repository.update(beforeDelete));
             var stored = productJpaRepository.findById(id).orElseThrow();
             assertTrue(stored.isDeleted());
-            assertEquals("Original", stored.getName());
-            assertTrue(repository.findById(id).isEmpty());
+            assertEquals("Winner", stored.getName());
         } finally {
             factory.runInTransaction(em -> em.remove(em.find(ProductJpaEntity.class, id)));
+        }
+    }
+
+    @Test
+    void rejectsAnUpdateThatOverlapsAnotherOne() {
+        var id = createProduct
+                .handle(new CreateProductCommand("SKU-OVERLAP-" + UUID.randomUUID(), "Original", BigDecimal.ZERO));
+        var other = new TransactionTemplate(transactions);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            assertThrows(
+                    OptimisticLockingFailureException.class,
+                    () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                        var product = repository.findById(id).orElseThrow();
+                        other.executeWithoutResult(
+                                inner -> updateProduct.handle(new UpdateProductCommand(id, "Winner", BigDecimal.ONE))
+                        );
+                        product.rename("Stale");
+                        repository.update(product);
+                    })
+            );
+            assertEquals("Winner", getProduct.handle(id).name());
+        } finally {
+            entities.getEntityManagerFactory()
+                    .runInTransaction(em -> em.remove(em.find(ProductJpaEntity.class, id)));
         }
     }
 
@@ -279,7 +310,7 @@ class ApplicationTests {
             var stored = productJpaRepository.findById(id).orElseThrow();
             assertEquals("Original", stored.getName());
             assertEquals(BigDecimal.ZERO.setScale(2), stored.getPrice());
-            assertEquals(List.of(id), ids(new ListProductsQuery(0, 20, sku, null, null, null)));
+            assertEquals(List.of(id), ids(query(0, 20, sku, null, null, null)));
         } finally {
             factory.runInTransaction(em -> em.remove(em.find(ProductJpaEntity.class, id)));
         }
@@ -289,7 +320,7 @@ class ApplicationTests {
     void commitsExactlyOneProductWhenTwoCreationsRaceForTheSameSku() throws Exception {
         var sku = "SKU-RACE-" + UUID.randomUUID();
         var start = new CyclicBarrier(2);
-        var query = new ListProductsQuery(0, 20, sku, null, null, null);
+        var query = query(0, 20, sku, null, null, null);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = executor.submit(() -> tryCreateAfterBarrier(start, sku, "First"));
             var second = executor.submit(() -> tryCreateAfterBarrier(start, sku, "Second"));
@@ -297,7 +328,7 @@ class ApplicationTests {
             var secondCreated = second.get(15, TimeUnit.SECONDS);
 
             assertTrue(firstCreated ^ secondCreated);
-            var stored = listProducts.handle(query).items();
+            var stored = listProducts.handle(query).getContent();
             assertEquals(1, stored.size());
             assertEquals(firstCreated ? "First" : "Second", stored.getFirst().name());
         } finally {
@@ -323,129 +354,13 @@ class ApplicationTests {
     void rejectsAnInsertWithAnExistingId() {
         var id = UUID.randomUUID();
         var price = new BigDecimal("12.50");
-        repository.insert(new Product(id, "SKU-" + id, "Notebook", price));
+        repository.insert(new Product(id, "SKU-" + id, "Notebook", price, null));
         entities.flush();
         entities.clear();
 
         assertThrows(DataIntegrityViolationException.class, () -> {
-            repository.insert(new Product(id, "DUP-" + id, "Planner", price));
+            repository.insert(new Product(id, "DUP-" + id, "Planner", price, null));
             productJpaRepository.flush();
         });
     }
-
-    @Test
-    @Transactional
-    void persistsAndReadsProductJpaEntityWithItsAssignedId() {
-        var id = UUID.randomUUID();
-        var sku = "SKU-" + id;
-        var price = new BigDecimal("12.50");
-        entities.persist(ProductJpaEntity.builder().id(id).sku(sku).name("Notebook").price(price).build());
-        entities.flush();
-        entities.clear();
-
-        var stored = productJpaRepository.findById(id).orElseThrow();
-        assertEquals(id, stored.getId());
-        assertEquals(sku, stored.getSku());
-        assertEquals("Notebook", stored.getName());
-        assertEquals(price, stored.getPrice());
-    }
-
-    @Test
-    @Transactional
-    void assignsCreatedAtOnInsertAndPreservesItOnUpdate() {
-        var id = UUID.randomUUID();
-        var sku = "SKU-" + id;
-        var price = new BigDecimal("12.50");
-        var entity = ProductJpaEntity.builder()
-                .id(id)
-                .sku(sku)
-                .name("Notebook")
-                .price(price)
-                .build();
-        assertNull(entity.getCreatedAt());
-        assertNull(entity.getVersion());
-        assertTrue(entity.isNew());
-        productJpaRepository.save(entity);
-        entities.flush();
-        assertNotNull(entity.getVersion());
-        entities.clear();
-
-        var stored = entities.find(ProductJpaEntity.class, id);
-        assertEquals(entity.getVersion(), stored.getVersion());
-        assertFalse(stored.isNew());
-        var createdAt = stored.getCreatedAt();
-        assertNotNull(createdAt);
-        stored.setName("Planner");
-        entities.flush();
-        entities.clear();
-
-        var updated = entities.find(ProductJpaEntity.class, id);
-        assertEquals("Planner", updated.getName());
-        assertEquals(createdAt, updated.getCreatedAt());
-    }
-
-    @Test
-    @Transactional
-    void rejectsAnUpdateFromAnOlderVersion() {
-        var id = UUID.randomUUID();
-        var entity = new ProductJpaEntity(id, "SKU-" + id, "Notebook", new BigDecimal("12.50"));
-        entities.persist(entity);
-        entities.flush();
-        entities.clear();
-
-        var stale = entities.find(ProductJpaEntity.class, id);
-        var originalVersion = stale.getVersion();
-        assertNotNull(originalVersion);
-        entities.clear();
-
-        var current = entities.find(ProductJpaEntity.class, id);
-        current.setName("Planner");
-        entities.flush();
-        assertTrue(current.getVersion() > originalVersion);
-        entities.clear();
-
-        stale.setName("Outdated name");
-        assertThrows(OptimisticLockException.class, () -> {
-            entities.merge(stale);
-            entities.flush();
-        });
-    }
-
-    @Test
-    void rejectsAStaleManagedWriteAfterTheWinnerCommits() {
-        var factory = entities.getEntityManagerFactory();
-        var id = UUID.randomUUID();
-        var sku = "SKU-" + id;
-        var price = new BigDecimal("12.50");
-        factory.runInTransaction(em -> em.persist(new ProductJpaEntity(id, sku, "Original", price)));
-
-        try {
-            ProductJpaEntity before;
-            try (var loser = factory.createEntityManager()) {
-                var transaction = loser.getTransaction();
-                transaction.begin();
-                try {
-                    before = loser.find(ProductJpaEntity.class, id);
-                    factory.runInTransaction(winner -> winner.find(ProductJpaEntity.class, id).setName("Winner"));
-
-                    before.setName("Stale");
-                    assertThrows(OptimisticLockException.class, loser::flush);
-                } finally {
-                    if (transaction.isActive()) {
-                        transaction.rollback();
-                    }
-                }
-            }
-
-            var stored = factory.callInTransaction(em -> em.find(ProductJpaEntity.class, id));
-            assertEquals("Winner", stored.getName());
-            assertEquals(before.getVersion() + 1, stored.getVersion());
-            assertEquals(before.getCreatedAt(), stored.getCreatedAt());
-            assertEquals(sku, stored.getSku());
-            assertEquals(price, stored.getPrice());
-        } finally {
-            factory.runInTransaction(em -> em.remove(em.find(ProductJpaEntity.class, id)));
-        }
-    }
-
 }

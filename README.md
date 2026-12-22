@@ -30,6 +30,23 @@ and tests, migration `V1`, and the product sections of this README;
 GitHub Actions runs `./mvnw verify` against PostgreSQL on every push to
 `main` and on pull requests (`.github/workflows/ci.yml`).
 
+## Project structure
+
+Each capability is a package with the layers it needs: `domain` ← `application`
+← `infrastructure`. `shared` holds only business-neutral code.
+
+| Element | Convention |
+| --- | --- |
+| Use cases | One inbound port per operation. It extends `CommandHandler<C, R>` when it changes data or `QueryHandler<Q, R>` when it only reads (`shared/application/cqrs`) and declares nothing else. A command without a result uses `Void`. An operation without input, such as `GetUserUseCase`, declares its own `handle()`. |
+| Enums | Named `*Enum`, in an `enums` package inside the package that owns them, for example `rest/exception/enums/ProductErrorCodeEnum`. |
+| Persistence | `infrastructure/adapter/out/persistence`, grouped by kind in `entity`, `mappers`, `adapters`, and `repository`. |
+| Pages | Spring Data's `Pageable`, `Page`, and `PagedModel` from the controller to the repository. There is no page type of our own. |
+
+Create a persistence folder only when it would hold more than one class. `products`
+has one entity, one mapper, and one adapter, so they stay directly in
+`persistence`; only `repository` holds two classes. When a second entity
+arrives, move both into `entity`, and do the same with the mappers and adapters.
+
 ## Java formatting
 
 Spotless formats Java source and tests, sorts imports, and uses
@@ -58,6 +75,10 @@ Run `sh src/test/scripts/spotless-annotation-wrap.sh` to verify annotation wrapp
 | `dev` | Human-readable lines on stdout | Application `DEBUG`, root `INFO` |
 | `prod`, or no profile | One ECS JSON object per event on stdout | Root `INFO` |
 
+Spring Boot writes both formats: `logging.structured.format.console` selects ECS
+in `application.yml`, and `application-dev.yml` clears it and sets a readable
+pattern. There is no Logback file.
+
 Production JSON includes the timestamp, service, logger, level, and message.
 Set `APP_ENVIRONMENT` to label a deployment (default: `production`). A collector
 can forward stdout to Grafana Loki or Elasticsearch; no collector is installed.
@@ -66,10 +87,6 @@ The application does not emit a custom log for every HTTP request or add a
 request ID header. Use access logs at the server or proxy if you need request
 statuses and timings. Both console formats can include MDC values supplied by
 application code or future tracing instrumentation.
-
-Both formats use a bounded async queue of 2,048 events. A full queue applies
-backpressure instead of discarding events while the app is running. Graceful
-shutdown allows up to five seconds for the queue to flush.
 
 ### Product events
 
@@ -109,10 +126,12 @@ logging:
 The `products` feature defines `Product` in `domain/model` and its validation
 exception in `domain/exception`. `Product.create()` generates an ID for a new
 product. Use the constructor or builder to supply an existing ID. All three
-paths validate ID, SKU, name, and price in that order. State changes only
+paths validate ID, SKU, name, and price in that order, and reject null
+characters, which PostgreSQL cannot store. State changes only
 through `rename()` and `changePrice()`, which validate before changing the
 product. There are no public setters, and no empty constructor is exposed;
-the ID and SKU never change.
+the ID and SKU never change. A product also carries the saved `version` it was
+read from (`null` before the first save), so a stale change can be detected.
 
 The application layer separates commands from queries. Each operation has an
 inbound port in `application/port/in`:
@@ -149,8 +168,9 @@ definition is available as [JSON](http://localhost:8080/v3/api-docs)
 and [YAML](http://localhost:8080/v3/api-docs.yaml).
 
 The specification describes the five product operations, the default API
-version, list filters and pagination, the `Location` header on creation,
-and common error statuses.
+version, list filters, pagination and sorting, the `Location` header on
+creation, and common error statuses. Its title, version, and description come
+from `springdoc.open-api.info` in `application.yml`.
 The documentation is disabled by default and enabled in `dev`.
 The documentation paths are public, but API calls from Swagger UI need a
 signed-in session: open `/oauth2/authorization/oidc` first, sign in, and return
@@ -195,8 +215,9 @@ out instead of failing on old sessions.
 
 ### Health checks
 
-`GET /health` returns `{"status":"UP"}`, or `503` with `DOWN`, without a
-session. It includes the database check but never shows component details.
+`GET /health` returns `{"groups":["liveness","readiness"],"status":"UP"}`, or
+`503` with `DOWN`, without a session. It includes the database check but never
+shows component details.
 `GET /health/liveness` and `GET /health/readiness` serve container probes.
 Spring Boot Actuator provides them, but no other management endpoint is
 exposed and there is no `/actuator` path.
@@ -207,13 +228,45 @@ exposed and there is no `/actuator` path.
 | --- | --- |
 | `POST /api/products` | `201 Created`, an absolute `Location` without query parameters, and `{"id":"…"}`; `409 Conflict` if the SKU is already reserved. |
 | `GET /api/products/{id}` | `200 OK` with `id`, `sku`, `name`, and `price`, or `404 Not Found`. |
-| `GET /api/products?page=0&size=20` | `200 OK` with `{"items":[…],"page":0,"size":20,"hasNext":false}`: the active products on that page ordered by SKU, the requested position, and whether another page follows. Page numbering starts at zero; size is 1–100. Optional filters: exact `sku`, case-insensitive substring `name`, and inclusive `minPrice` / `maxPrice`. An empty page returns `"items":[]`. No total is computed. |
+| `GET /api/products?page=0&size=20&sort=sku` | `200 OK` with the active products on that page and the totals. See [Listing products](#listing-products). |
 | `PUT /api/products/{id}` | Replaces name and price without changing the SKU; `204 No Content`, `404 Not Found`, or `409 Conflict` with `code: PRODUCT_CONCURRENT_UPDATE` when a concurrent update to the same product wins; retry the request. Both fields are required. |
 | `DELETE /api/products/{id}` | Marks the product as deleted; `204 No Content` or `404 Not Found`. |
 
-Invalid requests return `400 Bad Request` without calling the use case.
-List filters are combined before pagination. An inverted price range
-(`minPrice` greater than `maxPrice`) returns `400 Bad Request`.
+Invalid requests return `400 Bad Request` without changing data.
+
+### Listing products
+
+| Parameter | Meaning |
+| --- | --- |
+| `page` | Zero-based page number, default `0`. |
+| `size` | Products per page, default `20`, at most `100`. |
+| `sort` | `sku` (default), `name`, or `price`, optionally with `,desc`. Repeat it to sort by several. |
+| `sku` | Exact SKU. |
+| `name` | Text that the name contains, ignoring case. `%` and `_` have no special meaning. |
+| `minPrice`, `maxPrice` | Inclusive price range. |
+
+`GET /api/products?size=2&sort=price,desc` returns Spring Data's `PagedModel`:
+
+```json
+{
+  "content": [
+    {"id": "6a673a0b-dead-47a5-9f01-021b17ffd033", "sku": "SKU-PLANNER", "name": "Planner", "price": 15.50},
+    {"id": "0b9f2c64-3a51-4c1e-8d0f-5e7a1b2c3d4e", "sku": "SKU-NOTEBOOK", "name": "Notebook", "price": 12.50}
+  ],
+  "page": {"size": 2, "number": 0, "totalElements": 3, "totalPages": 2}
+}
+```
+
+Filters are combined before pagination. Equal products are ordered by ID, so
+pages never repeat or skip one. A page after the last one returns an empty
+`content` with the same totals. Spring replaces an invalid `page` or `size` with
+its default and lowers a `size` above 100 to 100.
+
+These requests return `400 Bad Request` with `code: VALIDATION_ERROR`: another
+`sort` property, a page that skips more than 2,147,483,647 products, a null
+character in `sku` or `name`, a price that no product can have, and an inverted price range (`minPrice` greater
+than `maxPrice`). The name filter reaches the database as a bound parameter,
+never as part of the SQL.
 
 `GlobalExceptionHandler` delegates standard HTTP errors to Spring MVC's
 `ResponseEntityExceptionHandler`, which returns RFC 9457 (`application/problem+json`).
@@ -242,47 +295,47 @@ These responses keep the default HTTP titles and do not expose persistence detai
 
 | Status | `code` | Cause |
 | --- | --- | --- |
-| `400` | `VALIDATION_ERROR` | Invalid body, query, or field binding; also a domain rule the request validation did not catch, with the same `errors` array |
+| `400` | `VALIDATION_ERROR` | Invalid body, query, sort property, or field binding; also a domain rule the request validation did not catch, with the same `errors` array |
 | `404` | `PRODUCT_NOT_FOUND` | Missing or deleted product |
 | `409` | `DUPLICATE_PRODUCT_SKU` | The SKU is already reserved |
 | `409` | `PRODUCT_CONCURRENT_UPDATE` | Another request changed the product first (optimistic locking) |
-| `500` | `INTERNAL_ERROR` | Unexpected failure; the detail is generic and the exception is logged |
+| `500`, or another `5xx` | `INTERNAL_ERROR` | Unexpected failure, including server errors that Spring MVC maps to their own status; the detail is generic and the exception is logged |
 
-Codes are declared in `CommonErrorCode` (shared) and `ProductErrorCode`
-(products). Feature advice runs before `GlobalExceptionHandler`, whose
+Codes are declared in `CommonErrorCodeEnum` (shared) and
+`ProductErrorCodeEnum` (products). Feature advice runs before `GlobalExceptionHandler`, whose
 catch-all handler leaves Spring Security's `401` and `403` untouched.
 
-Lookup returns a `ProductResult`; zero-based paginated listing returns a
-`PageResult<ProductResult>` (`shared/application/query/result`), which the
-controller converts to `PageRes`.
+Lookup returns a `ProductResult`; listing returns a Spring Data
+`Page<ProductResult>`, which the controller converts to `PagedModel`.
+`ListProductsQuery` carries the `Pageable` with the filters and accepts only the
+sort properties listed above.
 `ProductRepositoryPort` provides the corresponding persistence operations.
 Deleted products are hidden from lookup and listing, cannot be updated,
-and keep their reserved SKU. Update and delete return `false` when no
-active product matches the ID.
+and keep their reserved SKU. Delete returns `false` when no active product
+matches the ID.
 `infrastructure/adapter/out/persistence` contains
 `ProductJpaEntity`, which maps to the `products` table and uses the UUID
 assigned by the domain. Hibernate assigns `createdAt` on insert with
 `@CreationTimestamp`; JPA updates do not write that column.
 `ProductPersistenceMapper` converts between `Product` and
-`ProductJpaEntity`, preserving the ID and leaving `createdAt` to persistence.
+`ProductJpaEntity`, preserving the ID and the version and leaving `createdAt`
+to persistence. Both mapping methods return `null` for a `null` source.
 The adapter injects the mapper and `ProductJpaRepository`, the Spring Data
-repository for `ProductJpaEntity`. The entity implements `Persistable<UUID>`:
-`isNew()` checks whether its `Long` version is null, even when its UUID is
-already assigned.
-Hibernate manages the `version` column for optimistic locking. A stale update
-fails rather than overwriting a more recent change. The mapper never sets the
-version.
-Both mapping methods return `null` for a `null` source.
-The persistence integration tests roll back their writes, except the
-optimistic-lock test that commits in separate transactions and deletes its
-test row afterward.
+repository for `ProductJpaEntity`.
+
+Inserts and updates share one save path. Spring Data inserts an entity whose
+`@Version` is null and updates any other, so an assigned UUID needs no
+`Persistable`. On update, Hibernate compares the version with the saved one: a
+product read before another request changed or deleted it is rejected instead of
+overwriting the newer data.
+Tests that need a real commit delete their rows afterward; the others roll back.
 
 ### Configuration profiles
 
 | File | Profile | Purpose |
 | --- | --- | --- |
-| `application.yml` | always loaded | Shared settings: JPA, Flyway migrations at startup, API versioning, OIDC client, secure session cookie, ECS logging. Documentation off. |
-| `application-dev.yml` | `dev` | Your machine: PostgreSQL at `127.0.0.1:5434/dev` (`docker compose up -d`), local Keycloak defaults, application `DEBUG`, Swagger UI on, session cookie without `Secure` (Safari over `http://localhost`). |
+| `application.yml` | always loaded | Shared settings: JPA, maximum page size, API versioning, OIDC client, secure session cookie, ECS logging, API title. Documentation off. Settings that match Spring Boot's defaults are left out. |
+| `application-dev.yml` | `dev` | Your machine: PostgreSQL at `127.0.0.1:5434/dev` (`docker compose up -d`), local Keycloak defaults, readable logs with application `DEBUG`, Swagger UI on, session cookie without `Secure` (Safari over `http://localhost`). |
 | `application-prod.yml` | `prod` | Deployed environment: database from the environment. |
 
 | Variable | `dev` | `prod` |

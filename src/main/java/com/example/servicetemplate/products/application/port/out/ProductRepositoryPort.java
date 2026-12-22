@@ -6,7 +6,8 @@ import java.util.UUID;
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
 import com.example.servicetemplate.products.application.query.list.ListProductsQuery;
 import com.example.servicetemplate.products.domain.model.Product;
-import com.example.servicetemplate.shared.application.query.result.PageResult;
+
+import org.springframework.data.domain.Page;
 
 public interface ProductRepositoryPort {
     /**
@@ -20,13 +21,13 @@ public interface ProductRepositoryPort {
 
     Optional<Product> findById(UUID id);
 
-    default PageResult<Product> list(int page, int size) {
-        return list(new ListProductsQuery(page, size));
-    }
+    Page<Product> list(ListProductsQuery query);
 
-    PageResult<Product> list(ListProductsQuery query);
-
-    boolean update(Product product);
+    /**
+     * Saves the changes of a product. Fails without saving them if another request
+     * changed or deleted the product after it was read.
+     */
+    void update(Product product);
 
     boolean delete(UUID id);
 }

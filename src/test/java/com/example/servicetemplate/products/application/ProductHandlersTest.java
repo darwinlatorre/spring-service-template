@@ -3,7 +3,6 @@ package com.example.servicetemplate.products.application;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.example.servicetemplate.products.application.command.create.CreateProductCommand;
@@ -19,9 +18,11 @@ import com.example.servicetemplate.products.application.query.list.ListProductsQ
 import com.example.servicetemplate.products.application.query.result.ProductResult;
 import com.example.servicetemplate.products.domain.exception.InvalidProductException;
 import com.example.servicetemplate.products.domain.model.Product;
-import com.example.servicetemplate.shared.application.query.result.PageResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -81,14 +82,14 @@ class ProductHandlersTest {
     }
 
     @Test
-    void listsResultsInRepositoryOrderAndKeepsThePagePosition() {
-        var query = new ListProductsQuery(2, 5);
-        var first = new Product(UUID.randomUUID(), "SKU-A", "Notebook", BigDecimal.ONE);
-        var second = new Product(UUID.randomUUID(), "SKU-B", "Planner", BigDecimal.TWO);
-        when(repository.list(query)).thenReturn(new PageResult<>(List.of(first, second), 2, 5, true));
+    void listsResultsInRepositoryOrderAndKeepsThePage() {
+        var query = new ListProductsQuery(PageRequest.of(2, 5), null, null, null, null);
+        var first = new Product(UUID.randomUUID(), "SKU-A", "Notebook", BigDecimal.ONE, 0L);
+        var second = new Product(UUID.randomUUID(), "SKU-B", "Planner", BigDecimal.TWO, 0L);
+        when(repository.list(query)).thenReturn(new PageImpl<>(List.of(first, second), query.pageable(), 17));
 
         assertEquals(
-                new PageResult<>(List.of(ProductResult.from(first), ProductResult.from(second)), 2, 5, true),
+                new PageImpl<>(List.of(ProductResult.from(first), ProductResult.from(second)), query.pageable(), 17),
                 list.handle(query)
         );
     }
@@ -98,19 +99,6 @@ class ProductHandlersTest {
         var command = new UpdateProductCommand(UUID.randomUUID(), "Planner", BigDecimal.ONE);
 
         assertThrows(ProductNotFoundException.class, () -> update.handle(command));
-    }
-
-    @Test
-    void reportsNotFoundWhenTheRepositoryCannotUpdateTheProduct() {
-        var id = UUID.randomUUID();
-        var product = new Product(id, "SKU-1", "Notebook", BigDecimal.ZERO);
-        when(repository.findById(id)).thenReturn(Optional.of(product));
-        when(repository.update(product)).thenReturn(false);
-
-        assertThrows(
-                ProductNotFoundException.class,
-                () -> update.handle(new UpdateProductCommand(id, "Planner", BigDecimal.ONE))
-        );
     }
 
     @Test

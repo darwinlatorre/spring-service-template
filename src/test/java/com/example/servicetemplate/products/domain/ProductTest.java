@@ -23,6 +23,7 @@ class ProductTest {
         assertEquals("SKU-1", product.getSku());
         assertEquals("Notebook", product.getName());
         assertEquals(price, product.getPrice());
+        assertNull(product.getVersion());
     }
 
     @Test
@@ -36,25 +37,27 @@ class ProductTest {
     void supportsConstructorBuilderAndAccessors() {
         var id = UUID.randomUUID();
         var price = new BigDecimal("12.50");
-        var built = Product.builder().id(id).sku("SKU-1").name("Notebook").price(price).build();
-        var constructed = new Product(id, "SKU-1", "Notebook", price);
+        var built = Product.builder().id(id).sku("SKU-1").name("Notebook").price(price).version(3L).build();
+        var constructed = new Product(id, "SKU-1", "Notebook", price, 3L);
 
         for (var value : new Product[]{built, constructed}) {
             assertEquals(id, value.getId());
             assertEquals("SKU-1", value.getSku());
             assertEquals("Notebook", value.getName());
             assertEquals(price, value.getPrice());
+            assertEquals(3L, value.getVersion());
         }
     }
 
     @Test
     void validatesFieldsInOrder() {
         var id = UUID.randomUUID();
-        assertInvalid("id", () -> new Product(null, null, null, null));
-        assertInvalid("sku", () -> new Product(id, " ", null, null));
-        assertInvalid("sku", () -> new Product(id, "x".repeat(65), "Notebook", BigDecimal.ONE));
-        assertInvalid("name", () -> new Product(id, "SKU-1", null, null));
-        assertInvalid("price", () -> new Product(id, "SKU-1", "Notebook", null));
+        assertInvalid("id", () -> new Product(null, null, null, null, null));
+        assertInvalid("sku", () -> new Product(id, " ", null, null, null));
+        assertInvalid("sku", () -> new Product(id, "SKU\0", null, null, null));
+        assertInvalid("sku", () -> new Product(id, "x".repeat(65), "Notebook", BigDecimal.ONE, null));
+        assertInvalid("name", () -> new Product(id, "SKU-1", null, null, null));
+        assertInvalid("price", () -> new Product(id, "SKU-1", "Notebook", null, null));
         assertInvalid("id", () -> Product.builder().build());
         assertInvalid("price", () -> Product.builder().id(id).sku("SKU-1").name("Notebook").build());
     }
@@ -70,17 +73,18 @@ class ProductTest {
 
     @Test
     void renamesWithoutAcceptingInvalidNames() {
-        var product = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE);
+        var product = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE, null);
         product.rename("Planner");
         assertInvalid("name", () -> product.rename(" "));
         assertInvalid("name", () -> product.rename(null));
+        assertInvalid("name", () -> product.rename("Plan\0ner"));
         assertInvalid("name", () -> product.rename("x".repeat(201)));
         assertEquals("Planner", product.getName());
     }
 
     @Test
     void changesPriceWithoutAcceptingInvalidAmounts() {
-        var product = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE);
+        var product = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE, null);
         product.changePrice(BigDecimal.ZERO);
         assertInvalid("price", () -> product.changePrice(null));
         assertInvalid("price", () -> product.changePrice(new BigDecimal("-0.01")));
@@ -97,9 +101,9 @@ class ProductTest {
     @Test
     void usesOnlyIdForEqualityAndHashCode() {
         var id = UUID.randomUUID();
-        var product = new Product(id, "SKU-1", "Notebook", BigDecimal.ONE);
-        var sameId = new Product(id, "SKU-2", "Pen", BigDecimal.TEN);
-        var differentId = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE);
+        var product = new Product(id, "SKU-1", "Notebook", BigDecimal.ONE, null);
+        var sameId = new Product(id, "SKU-2", "Pen", BigDecimal.TEN, null);
+        var differentId = new Product(UUID.randomUUID(), "SKU-1", "Notebook", BigDecimal.ONE, null);
 
         assertEquals(product, sameId);
         assertEquals(product.hashCode(), sameId.hashCode());

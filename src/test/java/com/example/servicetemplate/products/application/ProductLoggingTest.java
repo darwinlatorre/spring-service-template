@@ -34,6 +34,7 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -187,9 +188,13 @@ class ProductLoggingTest {
     @Test
     void logsTheListCountAtDebugWithoutTheFilterValues() {
         var products = list
-                .handle(new ListProductsQuery(0, 10, "private-filter-" + UUID.randomUUID(), null, null, null));
+                .handle(
+                        new ListProductsQuery(
+                                PageRequest.of(0, 10), "private-filter-" + UUID.randomUUID(), null, null, null
+                        )
+                );
 
-        assertTrue(products.items().isEmpty());
+        assertTrue(products.getContent().isEmpty());
         assertEquals(1, events.list.size());
         var event = events.list.getFirst();
         assertEquals(Level.DEBUG, event.getLevel());
@@ -248,14 +253,14 @@ class ProductLoggingTest {
                 events.list.stream().map(this::fields).toList()
         );
         events.list.clear();
-        var query = new ListProductsQuery(0, 1, request.sku(), null, null, null);
+        var query = new ListProductsQuery(PageRequest.of(0, 1), request.sku(), null, null, null);
         listLogger.setLevel(previousListLevel);
         if (!listLogger.isDebugEnabled()) {
-            assertEquals(id, list.handle(query).items().getFirst().id());
+            assertEquals(id, list.handle(query).getContent().getFirst().id());
             assertTrue(events.list.isEmpty());
         }
         listLogger.setLevel(Level.DEBUG);
-        assertEquals(id, list.handle(query).items().getFirst().id());
+        assertEquals(id, list.handle(query).getContent().getFirst().id());
         assertEquals(1, events.list.size());
         assertEquals(Level.DEBUG, events.list.getFirst().getLevel());
         assertEquals(

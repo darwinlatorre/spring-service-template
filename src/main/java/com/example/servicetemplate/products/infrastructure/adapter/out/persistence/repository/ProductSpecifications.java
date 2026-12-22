@@ -9,6 +9,7 @@ import com.example.servicetemplate.products.infrastructure.adapter.out.persisten
 import com.example.servicetemplate.products.infrastructure.adapter.out.persistence.ProductJpaEntity_;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 
 import org.springframework.data.jpa.domain.PredicateSpecification;
 
@@ -22,10 +23,12 @@ public final class ProductSpecifications {
                 predicates.add(criteria.equal(product.get(ProductJpaEntity_.sku), filters.sku()));
             }
             if (filters.name() != null) {
+                // literal() would write the text into the SQL; value() sends it as a parameter.
+                var text = ((HibernateCriteriaBuilder) criteria).value(containsLiteral(filters.name()));
                 predicates.add(
                         criteria.like(
                                 criteria.lower(product.get(ProductJpaEntity_.name)),
-                                criteria.lower(criteria.literal(containsLiteral(filters.name()))),
+                                criteria.lower(text),
                                 '!'
                         )
                 );

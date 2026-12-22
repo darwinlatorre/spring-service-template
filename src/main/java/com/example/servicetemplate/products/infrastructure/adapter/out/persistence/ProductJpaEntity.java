@@ -14,17 +14,13 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
-
-import org.springframework.data.domain.Persistable;
 
 @Entity
 @Table(name = "products")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ProductJpaEntity implements Persistable<UUID> {
+public class ProductJpaEntity {
     @Id
     private UUID id;
 
@@ -37,17 +33,14 @@ public class ProductJpaEntity implements Persistable<UUID> {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @Setter(AccessLevel.NONE)
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Version
-    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     private Long version;
 
-    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     private boolean deleted;
 
@@ -56,22 +49,16 @@ public class ProductJpaEntity implements Persistable<UUID> {
             UUID id,
             String sku,
             String name,
-            BigDecimal price) {
+            BigDecimal price,
+            Long version) {
         this.id = id;
         this.sku = sku;
         this.name = name;
         this.price = price;
-    }
-
-    @Override
-    public boolean isNew() {
-        return version == null;
+        this.version = version;
     }
 
     void markDeleted() {
         deleted = true;
     }
-
-    // If insert-time defaults are needed, call initDefaults() from a @PrePersist
-    // callback. Leave createdAt and version to Hibernate.
 }
