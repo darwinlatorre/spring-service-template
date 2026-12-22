@@ -2,8 +2,9 @@ package com.example.servicetemplate.products.application.port.in;
 
 import com.example.servicetemplate.products.application.query.list.ListProductsQuery;
 import com.example.servicetemplate.products.application.query.result.ProductResult;
-import com.example.servicetemplate.shared.application.query.result.PageResult;
+import com.example.servicetemplate.shared.application.cqrs.QueryHandler;
 
-public interface ListProductsUseCase {
-    PageResult<ProductResult> handle(ListProductsQuery query);
+import org.springframework.data.domain.Page;
+
+public interface ListProductsUseCase extends QueryHandler<ListProductsQuery, Page<ProductResult>> {
 }

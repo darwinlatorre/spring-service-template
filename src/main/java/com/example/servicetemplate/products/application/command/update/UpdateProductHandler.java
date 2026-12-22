@@ -16,14 +16,13 @@ public class UpdateProductHandler implements UpdateProductUseCase {
 
     @Override
     @Transactional
-    public void handle(UpdateProductCommand command) {
+    public Void handle(UpdateProductCommand command) {
         var product = productRepositoryPort.findById(command.id())
                 .orElseThrow(() -> new ProductNotFoundException(command.id()));
         product.rename(command.name());
         product.changePrice(command.price());
-        if (!productRepositoryPort.update(product)) {
-            throw new ProductNotFoundException(command.id());
-        }
+        productRepositoryPort.update(product);
         ProductWriteLog.updated(command.id());
+        return null;
     }
 }

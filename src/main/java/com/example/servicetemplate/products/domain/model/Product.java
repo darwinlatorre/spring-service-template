@@ -18,13 +18,18 @@ public class Product {
     private String sku;
     private String name;
     private BigDecimal price;
+    /**
+     * The saved version this product was read from, or null before the first save.
+     */
+    private final Long version;
 
     @Builder
-    public Product(UUID id, String sku, String name, BigDecimal price) {
+    public Product(UUID id, String sku, String name, BigDecimal price, Long version) {
         this.id = validateId(id);
         this.sku = validateSku(sku);
         this.name = validateName(name);
         this.price = validatePrice(price);
+        this.version = version;
     }
 
     public static Product create(String sku, String name, BigDecimal price) {
@@ -65,6 +70,9 @@ public class Product {
                     field,
                     label + " must contain between 1 and " + maxLength + " characters"
             );
+        }
+        if (value.indexOf('\0') >= 0) {
+            throw new InvalidProductException(field, label + " must not contain null characters");
         }
         return value;
     }

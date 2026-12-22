@@ -15,6 +15,7 @@ final class ProductPersistenceMapper {
                 .sku(entity.getSku())
                 .name(entity.getName())
                 .price(entity.getPrice())
+                .version(entity.getVersion())
                 .build();
     }
 
@@ -27,6 +28,7 @@ final class ProductPersistenceMapper {
                 .sku(product.getSku())
                 .name(product.getName())
                 .price(product.getPrice())
+                .version(product.getVersion())
                 .build();
     }
 }

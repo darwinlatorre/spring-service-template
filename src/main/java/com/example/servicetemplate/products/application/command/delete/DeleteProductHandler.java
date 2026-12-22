@@ -16,10 +16,11 @@ public class DeleteProductHandler implements DeleteProductUseCase {
     private final ProductRepositoryPort productRepositoryPort;
 
     @Override
-    public void handle(UUID id) {
+    public Void handle(UUID id) {
         if (!productRepositoryPort.delete(id)) {
             throw new ProductNotFoundException(id);
         }
         ProductWriteLog.deleted(id);
+        return null;
     }
 }

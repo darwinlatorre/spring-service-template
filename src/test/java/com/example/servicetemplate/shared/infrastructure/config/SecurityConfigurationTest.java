@@ -1,6 +1,5 @@
 package com.example.servicetemplate.shared.infrastructure.config;
 
-import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
@@ -11,13 +10,13 @@ import com.example.servicetemplate.products.application.port.in.DeleteProductUse
 import com.example.servicetemplate.products.application.port.in.GetProductUseCase;
 import com.example.servicetemplate.products.application.port.in.ListProductsUseCase;
 import com.example.servicetemplate.products.application.port.in.UpdateProductUseCase;
-import com.example.servicetemplate.shared.application.query.result.PageResult;
 import com.example.servicetemplate.shared.infrastructure.adapter.in.web.exception.mapper.ValidationErrorMapper;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -105,7 +104,7 @@ class SecurityConfigurationTest {
 
     @Test
     void servesASignedInSessionAndIssuesAReadableXsrfCookie() throws Exception {
-        when(listProducts.handle(any())).thenReturn(new PageResult<>(List.of(), 0, 20, false));
+        when(listProducts.handle(any())).thenReturn(Page.empty());
 
         var cookie = mvc.perform(get("/api/products").with(signedIn()))
                 .andExpect(status().isOk())
@@ -184,7 +183,7 @@ class SecurityConfigurationTest {
     }
 
     private Cookie xsrfCookie() throws Exception {
-        when(listProducts.handle(any())).thenReturn(new PageResult<>(List.of(), 0, 20, false));
+        when(listProducts.handle(any())).thenReturn(Page.empty());
         var cookie = mvc.perform(get("/api/products").with(signedIn()))
                 .andReturn()
                 .getResponse()

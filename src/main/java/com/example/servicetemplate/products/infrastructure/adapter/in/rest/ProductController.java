@@ -14,12 +14,14 @@ import com.example.servicetemplate.products.infrastructure.adapter.in.rest.dto.r
 import com.example.servicetemplate.products.infrastructure.adapter.in.rest.dto.req.UpdateProductReq;
 import com.example.servicetemplate.products.infrastructure.adapter.in.rest.dto.res.CreateProductRes;
 import com.example.servicetemplate.products.infrastructure.adapter.in.rest.dto.res.GetProductRes;
-import com.example.servicetemplate.shared.infrastructure.adapter.in.web.dto.res.PageRes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -68,11 +70,16 @@ class ProductController {
         return GetProductRes.from(getProduct.handle(id));
     }
 
-    @Operation(summary = "List active products ordered by SKU")
+    @Operation(
+            summary = "Filter, sort, and page the active products",
+            description = "Sort by sku, name, or price, for example sort=price,desc. The size is at most 100."
+    )
     @ProductOpenApiResponses.Listed
     @GetMapping(version = "1")
-    PageRes<GetProductRes> list(@ParameterObject @Valid @ModelAttribute ListProductsReq request) {
-        return PageRes.from(listProducts.handle(request.toQuery()), GetProductRes::from);
+    PagedModel<GetProductRes> list(
+            @ParameterObject @Valid @ModelAttribute ListProductsReq request,
+            @ParameterObject @PageableDefault(size = 20, sort = "sku") Pageable pageable) {
+        return new PagedModel<>(listProducts.handle(request.toQuery(pageable)).map(GetProductRes::from));
     }
 
     @Operation(summary = "Update a product's name and price")

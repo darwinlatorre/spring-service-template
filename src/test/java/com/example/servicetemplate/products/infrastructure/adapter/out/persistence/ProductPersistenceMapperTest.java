@@ -26,7 +26,8 @@ class ProductPersistenceMapperTest {
                 id,
                 "SKU-1",
                 "Notebook",
-                price
+                price,
+                3L
         );
 
         var product = mapper.toDomain(entity);
@@ -35,13 +36,14 @@ class ProductPersistenceMapperTest {
         assertEquals("SKU-1", product.getSku());
         assertEquals("Notebook", product.getName());
         assertEquals(price, product.getPrice());
+        assertEquals(3L, product.getVersion());
     }
 
     @Test
     void mapsDomainToJpaEntityWithoutAssigningCreatedAt() {
         var id = new UUID(0, 1);
         var price = new BigDecimal("12.50");
-        var product = new Product(id, "SKU-1", "Notebook", price);
+        var product = new Product(id, "SKU-1", "Notebook", price, 3L);
 
         var entity = mapper.toJpaEntity(product);
 
@@ -49,6 +51,7 @@ class ProductPersistenceMapperTest {
         assertEquals("SKU-1", entity.getSku());
         assertEquals("Notebook", entity.getName());
         assertEquals(price, entity.getPrice());
+        assertEquals(3L, entity.getVersion());
         assertNull(entity.getCreatedAt());
     }
 }

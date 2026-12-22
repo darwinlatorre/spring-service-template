@@ -18,11 +18,9 @@ import com.example.servicetemplate.products.application.port.in.UpdateProductUse
 import com.example.servicetemplate.products.application.query.list.ListProductsQuery;
 import com.example.servicetemplate.products.application.query.result.ProductResult;
 import com.example.servicetemplate.products.domain.exception.InvalidProductException;
-import com.example.servicetemplate.shared.application.query.result.PageResult;
 import com.example.servicetemplate.shared.infrastructure.adapter.in.web.exception.mapper.ValidationErrorMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -30,6 +28,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -274,51 +276,51 @@ class ProductControllerTest {
 
     @Test
     void listsTheRequestedPageAndDefaultsToTheFirstPage() throws Exception {
-        when(listProducts.handle(new ListProductsQuery(2, 5)))
-                .thenReturn(new PageResult<>(List.of(PRODUCT), 2, 5, true));
-        when(listProducts.handle(new ListProductsQuery(0, 20)))
-                .thenReturn(new PageResult<>(List.of(), 0, 20, false));
+        var third = unfiltered(PageRequest.of(2, 5, Sort.by("sku")));
+        var first = unfiltered(PageRequest.of(0, 20, Sort.by("sku")));
+        when(listProducts.handle(third)).thenReturn(new PageImpl<>(List.of(PRODUCT), third.pageable(), 11));
+        when(listProducts.handle(first)).thenReturn(new PageImpl<>(List.of(), first.pageable(), 0));
 
         mvc.perform(get("/api/products").param("page", "2").param("size", "5"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(PRODUCT_ID.toString()))
-                .andExpect(jsonPath("$.page").value(2))
-                .andExpect(jsonPath("$.size").value(5))
-                .andExpect(jsonPath("$.hasNext").value(true));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(PRODUCT_ID.toString()))
+                .andExpect(jsonPath("$.page.number").value(2))
+                .andExpect(jsonPath("$.page.size").value(5))
+                .andExpect(jsonPath("$.page.totalElements").value(11))
+                .andExpect(jsonPath("$.page.totalPages").value(3));
         mvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
-                .andExpect(
-                        content()
-                                .json("{\"items\":[],\"page\":0,\"size\":20,\"hasNext\":false}", JsonCompareMode.STRICT)
-                );
-        verify(listProducts).handle(new ListProductsQuery(0, 20));
+                .andExpect(content().json("""
+                        {"content":[],"page":{"size":20,"number":0,"totalElements":0,"totalPages":0}}
+                        """, JsonCompareMode.STRICT));
+        verify(listProducts).handle(first);
     }
 
     @Test
-    void passesOptionalFiltersAndPaginationToTheUseCase() throws Exception {
+    void passesOptionalFiltersPaginationAndSortToTheUseCase() throws Exception {
         var query = new ListProductsQuery(
-                1,
-                10,
+                PageRequest.of(1, 10, Sort.by(Sort.Order.desc("price"), Sort.Order.asc("name"))),
                 "SKU-1",
                 "Note",
                 new BigDecimal("10.00"),
                 new BigDecimal("15.00")
         );
-        when(listProducts.handle(query)).thenReturn(new PageResult<>(List.of(PRODUCT), 1, 10, false));
+        when(listProducts.handle(query)).thenReturn(new PageImpl<>(List.of(PRODUCT), query.pageable(), 11));
 
         mvc.perform(
                 get("/api/products")
                         .param("page", "1")
                         .param("size", "10")
+                        .param("sort", "price,desc", "name")
                         .param("sku", "SKU-1")
                         .param("name", "Note")
                         .param("minPrice", "10.00")
                         .param("maxPrice", "15.00")
         )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value(PRODUCT_ID.toString()))
-                .andExpect(jsonPath("$.hasNext").value(false));
+                .andExpect(jsonPath("$.content[0].id").value(PRODUCT_ID.toString()))
+                .andExpect(jsonPath("$.page.totalElements").value(11));
         verify(listProducts).handle(query);
     }
 
@@ -333,6 +335,18 @@ class ProductControllerTest {
         verifyNoUseCaseInteractions();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1e999999", "-1", "0.001"})
+    void rejectsAPriceFilterThatNoProductCanHave(String price) throws Exception {
+        for (var field : List.of("minPrice", "maxPrice")) {
+            mvc.perform(get("/api/products").param(field, price))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors[0].field").value(field));
+        }
+        verifyNoUseCaseInteractions();
+    }
+
     @Test
     void doesNotEchoARejectedFieldBindingValue() throws Exception {
         var rejected = "synthetic-price-marker";
@@ -344,14 +358,6 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("minPrice"))
                 .andExpect(jsonPath("$.errors[0].message").value("Invalid value."))
                 .andExpect(content().string(not(containsString(rejected))));
-        verifyNoUseCaseInteractions();
-    }
-
-    @ParameterizedTest
-    @CsvSource({"-1, 20", "0, 0", "0, 101"})
-    void rejectsInvalidPagination(int page, int size) throws Exception {
-        mvc.perform(get("/api/products").param("page", String.valueOf(page)).param("size", String.valueOf(size)))
-                .andExpect(status().isBadRequest());
         verifyNoUseCaseInteractions();
     }
 
@@ -478,6 +484,10 @@ class ProductControllerTest {
                 () -> mvc.perform(get("/api/products/{id}", PRODUCT_ID))
         );
         assertInstanceOf(AccessDeniedException.class, failure.getCause());
+    }
+
+    private static ListProductsQuery unfiltered(Pageable pageable) {
+        return new ListProductsQuery(pageable, null, null, null, null);
     }
 
     private void verifyNoUseCaseInteractions() {

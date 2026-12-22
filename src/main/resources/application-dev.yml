@@ -20,6 +20,11 @@ server:
         secure: false
 
 logging:
+  structured:
+    format:
+      console: ""
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} %mdc %msg %kvp%n%ex"
   level:
     com.example.servicetemplate: DEBUG
 

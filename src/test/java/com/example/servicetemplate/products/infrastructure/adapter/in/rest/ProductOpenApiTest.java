@@ -25,6 +25,10 @@ class ProductOpenApiTest {
                 .andExpect(jsonPath("$.info.title").value("Product Catalog API"))
                 .andExpect(jsonPath("$.info.version").value("1"))
                 .andExpect(
+                        jsonPath("$.info.description")
+                                .value("Send API-Version: 1 or omit the header to use the default version.")
+                )
+                .andExpect(
                         jsonPath("$.tags[?(@.name == 'Products')].description")
                                 .value(
                                         hasItems(
@@ -65,18 +69,21 @@ class ProductOpenApiTest {
                 .andExpect(
                         jsonPath(
                                 "$.paths['/api/products'].get.parameters[*].name",
-                                hasItems("page", "size", "sku", "name", "minPrice", "maxPrice")
+                                hasItems("page", "size", "sort", "sku", "name", "minPrice", "maxPrice")
                         )
                 )
                 .andExpect(
                         jsonPath(
                                 "$.paths['/api/products'].get.responses['200'].content[*].schema['$ref']",
-                                hasItems("#/components/schemas/PageResGetProductRes")
+                                hasItems("#/components/schemas/PagedModelGetProductRes")
                         )
                 )
-                .andExpect(jsonPath("$.components.schemas.PageResGetProductRes.properties.items.type").value("array"))
                 .andExpect(
-                        jsonPath("$.components.schemas.PageResGetProductRes.properties.hasNext.type").value("boolean")
+                        jsonPath("$.components.schemas.PagedModelGetProductRes.properties.content.type").value("array")
+                )
+                .andExpect(
+                        jsonPath("$.components.schemas.PageMetadata.properties.keys()")
+                                .value(hasItems("size", "number", "totalElements", "totalPages"))
                 )
                 .andExpect(
                         jsonPath(

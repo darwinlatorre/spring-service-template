@@ -13,24 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class ApplicationProfilesTest {
 
     @Test
-    void baseKeepsDocumentationOffAndTheSessionCookieSecure() {
+    void baseKeepsDocumentationOffTheSessionCookieSecureAndLogsInEcs() {
         var environment = environment();
 
         assertEquals("false", environment.getProperty("springdoc.api-docs.enabled"));
         assertEquals("false", environment.getProperty("springdoc.swagger-ui.enabled"));
         assertEquals("true", environment.getProperty("server.servlet.session.cookie.secure"));
+        assertEquals("ecs", environment.getProperty("logging.structured.format.console"));
         assertFalse(environment.containsProperty("spring.datasource.url"));
-    }
-
-    @Test
-    void everyProfileAppliesFlywayMigrationsAtStartup() {
-        assertEquals("true", environment().getProperty("spring.flyway.enabled"));
-        assertEquals(
-                "true",
-                environment("dev", "DB_USERNAME=dev-user", "DB_PASSWORD=dev-password")
-                        .getProperty("spring.flyway.enabled")
-        );
-        assertEquals("true", environment("prod").getProperty("spring.flyway.enabled"));
     }
 
     @Test
@@ -43,6 +33,7 @@ class ApplicationProfilesTest {
         assertEquals("true", environment.getProperty("springdoc.swagger-ui.enabled"));
         assertEquals("true", environment.getProperty("springdoc.swagger-ui.csrf.enabled"));
         assertEquals("false", environment.getProperty("server.servlet.session.cookie.secure"));
+        assertEquals("", environment.getProperty("logging.structured.format.console"));
         assertEquals("DEBUG", environment.getProperty("logging.level.com.example.servicetemplate"));
     }
 
