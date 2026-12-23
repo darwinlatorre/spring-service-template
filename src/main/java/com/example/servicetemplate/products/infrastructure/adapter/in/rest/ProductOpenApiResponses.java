@@ -92,4 +92,14 @@ final class ProductOpenApiResponses {
     )
     @interface DuplicateSku {
     }
+
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @ApiResponse(
+            responseCode = "409",
+            description = "Another request changed the product first. Read it again and retry.",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+    )
+    @interface ConcurrentUpdate {
+    }
 }

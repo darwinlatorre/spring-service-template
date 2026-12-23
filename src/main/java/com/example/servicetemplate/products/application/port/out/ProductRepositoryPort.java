@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
+import com.example.servicetemplate.products.application.exception.StaleProductVersionException;
 import com.example.servicetemplate.products.application.query.list.ListProductsQuery;
 import com.example.servicetemplate.products.domain.model.Product;
 
@@ -24,10 +25,20 @@ public interface ProductRepositoryPort {
     Page<Product> list(ListProductsQuery query);
 
     /**
-     * Saves the changes of a product. Fails without saving them if another request
-     * changed or deleted the product after it was read.
+     * Saves the changes of a product.
+     *
+     * @throws StaleProductVersionException
+     *             if another request changed or deleted the product after it was
+     *             read
      */
     void update(Product product);
 
+    /**
+     * Hides the product in its current state. Returns false if no active product
+     * has the ID.
+     *
+     * @throws StaleProductVersionException
+     *             if another request changes the product during the deletion
+     */
     boolean delete(UUID id);
 }

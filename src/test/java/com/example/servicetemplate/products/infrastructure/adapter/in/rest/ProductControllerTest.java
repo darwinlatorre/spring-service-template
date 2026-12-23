@@ -10,6 +10,7 @@ import com.example.servicetemplate.products.application.command.create.CreatePro
 import com.example.servicetemplate.products.application.command.update.UpdateProductCommand;
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
 import com.example.servicetemplate.products.application.exception.ProductNotFoundException;
+import com.example.servicetemplate.products.application.exception.StaleProductVersionException;
 import com.example.servicetemplate.products.application.port.in.CreateProductUseCase;
 import com.example.servicetemplate.products.application.port.in.DeleteProductUseCase;
 import com.example.servicetemplate.products.application.port.in.GetProductUseCase;
@@ -35,7 +36,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
@@ -70,7 +70,8 @@ class ProductControllerTest {
             PRODUCT_ID,
             "SKU-1",
             "Notebook",
-            new BigDecimal("12.50")
+            new BigDecimal("12.50"),
+            3
     );
 
     @Autowired
@@ -236,7 +237,8 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.id").value(PRODUCT_ID.toString()))
                 .andExpect(jsonPath("$.sku").value("SKU-1"))
                 .andExpect(jsonPath("$.name").value("Notebook"))
-                .andExpect(jsonPath("$.price").value(12.5));
+                .andExpect(jsonPath("$.price").value(12.5))
+                .andExpect(jsonPath("$.version").value(3));
     }
 
     @Test
@@ -366,6 +368,7 @@ class ProductControllerTest {
     void updatesNameAndPriceOrReturnsNotFound(boolean updated) throws Exception {
         var command = new UpdateProductCommand(
                 PRODUCT_ID,
+                3,
                 "Planner",
                 new BigDecimal("15.50")
         );
@@ -377,7 +380,7 @@ class ProductControllerTest {
                 put("/api/products/{id}", PRODUCT_ID)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Planner","price":15.50}
+                                {"name":"Planner","price":15.50,"version":3}
                                 """)
         )
                 .andExpect(status().is(updated ? HttpStatus.NO_CONTENT.value() : HttpStatus.NOT_FOUND.value()));
@@ -396,7 +399,7 @@ class ProductControllerTest {
                 put("/api/products/{id}", PRODUCT_ID)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"","price":-1}
+                                {"name":"","price":-1,"version":3}
                                 """)
         )
                 .andExpect(status().isBadRequest());
@@ -423,7 +426,7 @@ class ProductControllerTest {
 
     @Test
     void returnsConflictWhenAConcurrentUpdateWins() throws Exception {
-        doThrow(new ObjectOptimisticLockingFailureException("ProductJpaEntity", PRODUCT_ID))
+        doThrow(new StaleProductVersionException(PRODUCT_ID))
                 .when(updateProduct)
                 .handle(any());
 
@@ -431,13 +434,16 @@ class ProductControllerTest {
                 put("/api/products/{id}", PRODUCT_ID)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Planner","price":15.00}
+                                {"name":"Planner","price":15.00,"version":3}
                                 """)
         )
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Conflict"))
-                .andExpect(jsonPath("$.detail").value("The product was changed by another request. Retry the update."))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("The product was changed by another request. Read it again and retry.")
+                )
                 .andExpect(jsonPath("$.code").value("PRODUCT_CONCURRENT_UPDATE"));
     }
 

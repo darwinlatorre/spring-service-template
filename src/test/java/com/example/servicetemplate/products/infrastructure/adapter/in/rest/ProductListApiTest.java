@@ -59,7 +59,7 @@ class ProductListApiTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {
-                          "content": [{"id": "%s", "sku": "A", "name": "Notebook", "price": 12.50}],
+                          "content": [{"id": "%s", "sku": "A", "name": "Notebook", "price": 12.50, "version": 0}],
                           "page": {"size": 20, "number": 0, "totalElements": 1, "totalPages": 1}
                         }
                         """.formatted(id), JsonCompareMode.STRICT));
@@ -185,7 +185,7 @@ class ProductListApiTest {
                         put("/api/products/{id}", id).with(oidcLogin())
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"name\":\"Plan\\u0000ner\",\"price\":1}")
+                                .content("{\"name\":\"Plan\\u0000ner\",\"price\":1,\"version\":0}")
                 ),
                 "name",
                 "Name must not contain null characters"

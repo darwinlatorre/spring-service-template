@@ -13,6 +13,7 @@ import com.example.servicetemplate.products.application.command.create.CreatePro
 import com.example.servicetemplate.products.application.command.update.UpdateProductCommand;
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
 import com.example.servicetemplate.products.application.exception.ProductNotFoundException;
+import com.example.servicetemplate.products.application.exception.StaleProductVersionException;
 import com.example.servicetemplate.products.application.port.in.CreateProductUseCase;
 import com.example.servicetemplate.products.application.port.in.DeleteProductUseCase;
 import com.example.servicetemplate.products.application.port.in.GetProductUseCase;
@@ -30,7 +31,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.web.servlet.MockMvc;
@@ -197,10 +197,10 @@ class ApplicationTests {
         try {
             var before = productJpaRepository.findById(id).orElseThrow();
             var price = new BigDecimal("15.50");
-            updateProduct.handle(new UpdateProductCommand(id, "After", price));
+            updateProduct.handle(new UpdateProductCommand(id, 0, "After", price));
             assertThrows(
                     ProductNotFoundException.class,
-                    () -> updateProduct.handle(new UpdateProductCommand(UUID.randomUUID(), "Missing", price))
+                    () -> updateProduct.handle(new UpdateProductCommand(UUID.randomUUID(), 0, "Missing", price))
             );
 
             var stored = productJpaRepository.findById(id).orElseThrow();
@@ -230,7 +230,7 @@ class ApplicationTests {
             );
             assertThrows(
                     ProductNotFoundException.class,
-                    () -> updateProduct.handle(new UpdateProductCommand(id, "Changed", BigDecimal.ONE))
+                    () -> updateProduct.handle(new UpdateProductCommand(id, 1, "Changed", BigDecimal.ONE))
             );
             assertThrows(
                     DuplicateProductSkuException.class,
@@ -255,15 +255,15 @@ class ApplicationTests {
         var factory = entities.getEntityManagerFactory();
         try {
             var beforeUpdate = repository.findById(id).orElseThrow();
-            updateProduct.handle(new UpdateProductCommand(id, "Winner", BigDecimal.ONE));
+            updateProduct.handle(new UpdateProductCommand(id, 0, "Winner", BigDecimal.ONE));
             beforeUpdate.rename("Stale");
-            assertThrows(OptimisticLockingFailureException.class, () -> repository.update(beforeUpdate));
+            assertThrows(StaleProductVersionException.class, () -> repository.update(beforeUpdate));
             assertEquals("Winner", productJpaRepository.findById(id).orElseThrow().getName());
 
             var beforeDelete = repository.findById(id).orElseThrow();
             deleteProduct.handle(id);
             beforeDelete.rename("Restored");
-            assertThrows(OptimisticLockingFailureException.class, () -> repository.update(beforeDelete));
+            assertThrows(StaleProductVersionException.class, () -> repository.update(beforeDelete));
             var stored = productJpaRepository.findById(id).orElseThrow();
             assertTrue(stored.isDeleted());
             assertEquals("Winner", stored.getName());
@@ -280,11 +280,11 @@ class ApplicationTests {
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
             assertThrows(
-                    OptimisticLockingFailureException.class,
+                    StaleProductVersionException.class,
                     () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                         var product = repository.findById(id).orElseThrow();
                         other.executeWithoutResult(
-                                inner -> updateProduct.handle(new UpdateProductCommand(id, "Winner", BigDecimal.ONE))
+                                inner -> updateProduct.handle(new UpdateProductCommand(id, 0, "Winner", BigDecimal.ONE))
                         );
                         product.rename("Stale");
                         repository.update(product);
