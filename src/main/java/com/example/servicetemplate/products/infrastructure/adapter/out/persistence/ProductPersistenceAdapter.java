@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
+import com.example.servicetemplate.products.application.exception.StaleProductVersionException;
 import com.example.servicetemplate.products.application.port.out.ProductRepositoryPort;
 import com.example.servicetemplate.products.application.query.list.ListProductsQuery;
 import com.example.servicetemplate.products.domain.model.Product;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -59,7 +61,9 @@ public class ProductPersistenceAdapter implements ProductRepositoryPort {
         if (existing.isEmpty()) {
             return false;
         }
-        existing.orElseThrow().markDeleted();
+        var entity = existing.orElseThrow();
+        entity.markDeleted();
+        saveNow(entity);
         return true;
     }
 
@@ -77,6 +81,8 @@ public class ProductPersistenceAdapter implements ProductRepositoryPort {
     private void saveNow(ProductJpaEntity entity) {
         try {
             productJpaRepository.saveAndFlush(entity);
+        } catch (OptimisticLockingFailureException exception) {
+            throw new StaleProductVersionException(entity.getId(), exception);
         } catch (DataIntegrityViolationException exception) {
             // Only the SKU conflict is one the client can fix. Other failures propagate
             // unchanged.

@@ -5,6 +5,7 @@ import java.util.List;
 import com.example.servicetemplate.products.application.exception.DuplicateProductSkuException;
 import com.example.servicetemplate.products.application.exception.InvalidProductQueryException;
 import com.example.servicetemplate.products.application.exception.ProductNotFoundException;
+import com.example.servicetemplate.products.application.exception.StaleProductVersionException;
 import com.example.servicetemplate.products.domain.exception.InvalidProductException;
 import com.example.servicetemplate.products.infrastructure.adapter.in.rest.exception.enums.ProductErrorCodeEnum;
 import com.example.servicetemplate.shared.infrastructure.adapter.in.web.exception.dto.ValidationErrorRes;
@@ -12,7 +13,6 @@ import com.example.servicetemplate.shared.infrastructure.adapter.in.web.exceptio
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -32,11 +32,11 @@ class ProductExceptionHandler {
         return problem(HttpStatus.CONFLICT, exception.getMessage(), ProductErrorCodeEnum.DUPLICATE_PRODUCT_SKU);
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ProblemDetail handleConcurrentUpdate(OptimisticLockingFailureException exception) {
+    @ExceptionHandler(StaleProductVersionException.class)
+    ProblemDetail handleConcurrentUpdate(StaleProductVersionException exception) {
         return problem(
                 HttpStatus.CONFLICT,
-                "The product was changed by another request. Retry the update.",
+                "The product was changed by another request. Read it again and retry.",
                 ProductErrorCodeEnum.PRODUCT_CONCURRENT_UPDATE
         );
     }

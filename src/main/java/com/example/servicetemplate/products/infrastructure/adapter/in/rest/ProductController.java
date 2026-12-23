@@ -85,6 +85,7 @@ class ProductController {
     @Operation(summary = "Update a product's name and price")
     @ProductOpenApiResponses.Updated
     @ProductOpenApiResponses.NotFound
+    @ProductOpenApiResponses.ConcurrentUpdate
     @PutMapping(path = "/{id}", version = "1")
     ResponseEntity<Void> update(@PathVariable("id") UUID id, @Valid @RequestBody UpdateProductReq request) {
         updateProduct.handle(request.toCommand(id));
@@ -94,6 +95,7 @@ class ProductController {
     @Operation(summary = "Soft-delete a product without releasing its SKU")
     @ProductOpenApiResponses.Deleted
     @ProductOpenApiResponses.NotFound
+    @ProductOpenApiResponses.ConcurrentUpdate
     @DeleteMapping(path = "/{id}", version = "1")
     ResponseEntity<Void> delete(@PathVariable("id") UUID id) {
         deleteProduct.handle(id);

@@ -127,14 +127,14 @@ class ProductLoggingTest {
         events.list.clear();
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
-            update.handle(new UpdateProductCommand(id, "Rolled back", BigDecimal.TWO));
+            update.handle(new UpdateProductCommand(id, 0, "Rolled back", BigDecimal.TWO));
             assertTrue(events.list.isEmpty());
             status.setRollbackOnly();
         });
         assertTrue(events.list.isEmpty());
         assertEquals("Notebook", get.handle(id).name());
 
-        update.handle(new UpdateProductCommand(id, "Saved", BigDecimal.TEN));
+        update.handle(new UpdateProductCommand(id, 0, "Saved", BigDecimal.TEN));
         assertWriteEvent("product.updated", id);
         assertEquals("Saved", get.handle(id).name());
     }
@@ -218,7 +218,7 @@ class ProductLoggingTest {
                     """).executeUpdate();
             entityManager.createNativeQuery("INSERT INTO probe_commit VALUES (1), (1)").executeUpdate();
             rejectedIds.add(create.handle(rejected));
-            update.handle(new UpdateProductCommand(existing, "Uncommitted", BigDecimal.TWO));
+            update.handle(new UpdateProductCommand(existing, 0, "Uncommitted", BigDecimal.TWO));
             entityManager.flush();
             assertTrue(events.list.isEmpty());
         }));
@@ -239,7 +239,7 @@ class ProductLoggingTest {
         var transaction = new TransactionTemplate(transactions);
         var id = transaction.execute(status -> {
             var created = create.handle(request);
-            update.handle(new UpdateProductCommand(created, "Updated in same transaction", BigDecimal.TWO));
+            update.handle(new UpdateProductCommand(created, 0, "Updated in same transaction", BigDecimal.TWO));
             assertTrue(events.list.isEmpty());
             return created;
         });

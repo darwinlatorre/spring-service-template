@@ -101,6 +101,18 @@ class ProductOpenApiTest {
                                 "$.paths['/api/products/{id}'].delete.responses['404'].content['application/problem+json']"
                         ).exists()
                 )
+                .andExpect(
+                        jsonPath(
+                                "$.paths['/api/products/{id}'].put.responses['409'].content['application/problem+json']"
+                        ).exists()
+                )
+                .andExpect(
+                        jsonPath(
+                                "$.paths['/api/products/{id}'].delete.responses['409'].content['application/problem+json']"
+                        ).exists()
+                )
+                .andExpect(jsonPath("$.components.schemas.UpdateProductReq.required", hasItems("version")))
+                .andExpect(jsonPath("$.components.schemas.GetProductRes.properties.version").exists())
                 .andExpect(jsonPath("$.paths['/api/products/{id}'].put.responses['204'].content").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/products/{id}'].delete.responses['204'].content").doesNotExist());
 

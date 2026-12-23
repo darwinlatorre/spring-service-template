@@ -96,7 +96,7 @@ class ProductHandlersTest {
 
     @Test
     void reportsNotFoundWhenUpdatingAMissingProduct() {
-        var command = new UpdateProductCommand(UUID.randomUUID(), "Planner", BigDecimal.ONE);
+        var command = new UpdateProductCommand(UUID.randomUUID(), 0, "Planner", BigDecimal.ONE);
 
         assertThrows(ProductNotFoundException.class, () -> update.handle(command));
     }

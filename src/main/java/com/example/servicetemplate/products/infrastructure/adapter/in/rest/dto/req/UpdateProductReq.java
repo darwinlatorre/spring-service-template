@@ -10,6 +10,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import com.example.servicetemplate.products.application.command.update.UpdateProductCommand;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public record UpdateProductReq(
         @NotBlank
@@ -18,11 +19,15 @@ public record UpdateProductReq(
         @NotNull
         @PositiveOrZero
         @Digits(integer = 10, fraction = 2)
-        BigDecimal price
+        BigDecimal price,
+        @NotNull
+        @Schema(description = "The version read before editing.", example = "0")
+        Long version
 ) {
     public UpdateProductCommand toCommand(UUID id) {
         return new UpdateProductCommand(
                 id,
+                version,
                 name,
                 price
         );

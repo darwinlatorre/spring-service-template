@@ -131,7 +131,8 @@ characters, which PostgreSQL cannot store. State changes only
 through `rename()` and `changePrice()`, which validate before changing the
 product. There are no public setters, and no empty constructor is exposed;
 the ID and SKU never change. A product also carries the saved `version` it was
-read from (`null` before the first save), so a stale change can be detected.
+read from (`null` before the first save). The API returns it, and an update must
+send it back, so a change based on old data is rejected.
 
 The application layer separates commands from queries. Each operation has an
 inbound port in `application/port/in`:
@@ -227,12 +228,43 @@ exposed and there is no `/actuator` path.
 | Endpoint | Response |
 | --- | --- |
 | `POST /api/products` | `201 Created`, an absolute `Location` without query parameters, and `{"id":"…"}`; `409 Conflict` if the SKU is already reserved. |
-| `GET /api/products/{id}` | `200 OK` with `id`, `sku`, `name`, and `price`, or `404 Not Found`. |
+| `GET /api/products/{id}` | `200 OK` with `id`, `sku`, `name`, `price`, and `version`, or `404 Not Found`. |
 | `GET /api/products?page=0&size=20&sort=sku` | `200 OK` with the active products on that page and the totals. See [Listing products](#listing-products). |
-| `PUT /api/products/{id}` | Replaces name and price without changing the SKU; `204 No Content`, `404 Not Found`, or `409 Conflict` with `code: PRODUCT_CONCURRENT_UPDATE` when a concurrent update to the same product wins; retry the request. Both fields are required. |
-| `DELETE /api/products/{id}` | Marks the product as deleted; `204 No Content` or `404 Not Found`. |
+| `PUT /api/products/{id}` | Replaces name and price without changing the SKU. `name`, `price`, and `version`, the one the client read, are required. `204 No Content`, `404 Not Found`, or `409 Conflict` with `code: PRODUCT_CONCURRENT_UPDATE` when that version is no longer the saved one. See [Updating products](#updating-products). |
+| `DELETE /api/products/{id}` | Marks the product as deleted. It takes no version: it deletes the current state, even if the product changed after the client read it. `204 No Content`, `404 Not Found`, or `409 Conflict` with `code: PRODUCT_CONCURRENT_UPDATE` in the rare case that another request changes the product during the deletion. |
 
 Invalid requests return `400 Bad Request` without changing data.
+
+### Updating products
+
+`GET /api/products/{id}` returns the product with its version:
+
+```json
+{"id": "6a673a0b-dead-47a5-9f01-021b17ffd033", "sku": "SKU-PLANNER", "name": "Planner", "price": 15.50, "version": 0}
+```
+
+Send that version back in `PUT /api/products/{id}`:
+
+```json
+{"name": "Weekly planner", "price": 16.00, "version": 0}
+```
+
+The first save returns `204 No Content` and the version becomes `1`. A second
+save with version `0` returns `409 Conflict` and changes nothing, whether it
+arrives later from an old form or at the same time:
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "The product was changed by another request. Read it again and retry.",
+  "code": "PRODUCT_CONCURRENT_UPDATE"
+}
+```
+
+Read the product again, review the change, and save with the new version.
+A request without `version` returns `400 Bad Request` with
+`code: VALIDATION_ERROR` on that field.
 
 ### Listing products
 
@@ -250,8 +282,8 @@ Invalid requests return `400 Bad Request` without changing data.
 ```json
 {
   "content": [
-    {"id": "6a673a0b-dead-47a5-9f01-021b17ffd033", "sku": "SKU-PLANNER", "name": "Planner", "price": 15.50},
-    {"id": "0b9f2c64-3a51-4c1e-8d0f-5e7a1b2c3d4e", "sku": "SKU-NOTEBOOK", "name": "Notebook", "price": 12.50}
+    {"id": "6a673a0b-dead-47a5-9f01-021b17ffd033", "sku": "SKU-PLANNER", "name": "Planner", "price": 15.50, "version": 0},
+    {"id": "0b9f2c64-3a51-4c1e-8d0f-5e7a1b2c3d4e", "sku": "SKU-NOTEBOOK", "name": "Notebook", "price": 12.50, "version": 3}
   ],
   "page": {"size": 2, "number": 0, "totalElements": 3, "totalPages": 2}
 }
@@ -298,7 +330,7 @@ These responses keep the default HTTP titles and do not expose persistence detai
 | `400` | `VALIDATION_ERROR` | Invalid body, query, sort property, or field binding; also a domain rule the request validation did not catch, with the same `errors` array |
 | `404` | `PRODUCT_NOT_FOUND` | Missing or deleted product |
 | `409` | `DUPLICATE_PRODUCT_SKU` | The SKU is already reserved |
-| `409` | `PRODUCT_CONCURRENT_UPDATE` | Another request changed the product first (optimistic locking) |
+| `409` | `PRODUCT_CONCURRENT_UPDATE` | The `version` sent is no longer the saved one, or another request changed the product at the same time; read it again and retry |
 | `500`, or another `5xx` | `INTERNAL_ERROR` | Unexpected failure, including server errors that Spring MVC maps to their own status; the detail is generic and the exception is logged |
 
 Codes are declared in `CommonErrorCodeEnum` (shared) and
@@ -325,9 +357,11 @@ repository for `ProductJpaEntity`.
 
 Inserts and updates share one save path. Spring Data inserts an entity whose
 `@Version` is null and updates any other, so an assigned UUID needs no
-`Persistable`. On update, Hibernate compares the version with the saved one: a
-product read before another request changed or deleted it is rejected instead of
-overwriting the newer data.
+`Persistable`. `UpdateProductHandler` rejects a version that is no longer the
+saved one, and Hibernate compares it again when writing, in case another request
+saves in between. The adapter translates that failure, so both cases raise
+`StaleProductVersionException` and give the same `409` instead of overwriting the
+newer data.
 Tests that need a real commit delete their rows afterward; the others roll back.
 
 ### Configuration profiles
